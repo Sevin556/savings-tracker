@@ -1,0 +1,31 @@
+{
+  "realm": "savings",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "clients": [
+    {
+      "clientId": "savings-app",
+      "name": "Savings Tracker",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "CHANGE_ME_client_secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "https://REPLACE_WITH_APP_HOST/api/auth/callback/keycloak"
+      ],
+      "webOrigins": [
+        "https://REPLACE_WITH_APP_HOST"
+      ],
+      "attributes": {
+        "post.logout.redirect.uris": "https://REPLACE_WITH_APP_HOST/*"
+      }
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+# Full self-hosted stack: the Next.js app, Keycloak (OIDC login), its Postgres,
+# and Caddy for automatic HTTPS. Copy .env.deploy.example -> .env and fill it in,
+# then: docker compose up -d --build
+#
+# Hostnames (APP_HOST / AUTH_HOST) must resolve to this server's public IP.
+# DuckDNS wildcard (anything.<sub>.duckdns.org) works for both sub-subdomains.
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_HOST: ${APP_HOST}
+      AUTH_HOST: ${AUTH_HOST}
+      ACME_EMAIL: ${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+      - keycloak
+
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      # SQLite (libSQL) file lives on the app_data volume.
+      DATABASE_URL: file:/data/portfolio.db
+      AUTH_SECRET: ${AUTH_SECRET}
+      AUTH_URL: https://${APP_HOST}
+      AUTH_TRUST_HOST: "true"
+      AUTH_KEYCLOAK_ISSUER: https://${AUTH_HOST}/realms/savings
+      AUTH_KEYCLOAK_ID: ${AUTH_KEYCLOAK_ID}
+      AUTH_KEYCLOAK_SECRET: ${AUTH_KEYCLOAK_SECRET}
+      LEGACY_USER_ID: ${LEGACY_USER_ID}
+      CRON_SECRET: ${CRON_SECRET}
+    volumes:
+      - app_data:/data
+    depends_on:
+      - keycloak
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1
+    restart: unless-stopped
+    # Imports keycloak/realm-export.json on first boot (no-op once the realm
+    # exists in Postgres).
+    command: start --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD}
+      # Public URL Keycloak advertises (must match the issuer the app uses).
+      KC_HOSTNAME: https://${AUTH_HOST}
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      # First-run admin user for the Keycloak console.
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    depends_on:
+      - keycloak-db
+
+  keycloak-db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KC_DB_PASSWORD}
+    volumes:
+      - keycloak_pgdata:/var/lib/postgresql/data
+
+volumes:
+  app_data:
+  keycloak_pgdata:
+  caddy_data:
+  caddy_config:

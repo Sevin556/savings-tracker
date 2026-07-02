@@ -13,6 +13,13 @@
 # testing
 /coverage
 
+# local database
+/data
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
 # next.js
 /.next/
 /out/
@@ -30,8 +37,11 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
-.env*
+# env files — ignore real ones, but keep the committed templates
+.env
+.env.*
+!.env.example
+!.env.deploy.example
 
 # vercel
 .vercel

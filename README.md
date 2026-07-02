@@ -1,36 +1,200 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Savings Tracker
 
-## Getting Started
+A personal investment-savings tracker. Import your trades from Interactive
+Brokers (IBKR), track average cost per holding, and — when you sell and buy back
+— bank the realized profit while **keeping the original average price**. Per-lot
+FIFO records are kept alongside for taxes. Shows daily-updated prices, values
+grouped by native currency, and a combined EUR total.
 
-First, run the development server:
+## Features
+
+- **IBKR CSV import** — upload a downloaded Flex Query or Activity Statement CSV.
+  No broker credentials; the app only reads the file. Re-imports are de-duplicated.
+- **Cost basis, two ways**
+  - *Original average price* — the weighted-average cost frozen at your first
+    sell and preserved through later sell → rebuy cycles (the default view).
+  - *FIFO lots* — per-lot tracking with realized P/L bucketed by tax year.
+- **Realized & unrealized P/L** per position and overall.
+- **Daily/on-demand prices** from keyless sources (Stooq → Yahoo fallback) and
+  **EUR FX** from the ECB (Frankfurter). One "Refresh prices" button.
+- **Multi-currency** — positions grouped & subtotaled per native currency, plus a
+  combined EUR figure.
+- **Multi-user** — sign in with **Keycloak** (OIDC); each user gets their own
+  fully isolated portfolio. Runs with no login locally for development.
+- **Mobile-first** responsive UI.
+
+## Tech stack
+
+- Next.js 16 (App Router) + TypeScript + Tailwind v4
+- SQLite via **libSQL** (`@libsql/client`) — a local file in dev, hosted Turso in
+  production, with the same code.
+- **Auth.js v5** with a **Keycloak** OIDC provider (login + per-user data).
+
+## Getting started (local)
+
+> This repo lives in WSL. A clean, self-contained Node 24 is installed at
+> `~/.local/node24` (the system `npm`/`npx` point at a Windows install via PATH
+> interop, which breaks tooling). Prefix commands with it:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+export PATH="$HOME/.local/node24/bin:$PATH"
+
+npm install
+npm run dev          # http://localhost:3000 (use PORT=3100 if 3000 is taken)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open the app, go to **Import**, and upload `fixtures/sample-ibkr-flex.csv` to see
+it populated, then click **Refresh prices**.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Locally there is **no login**: with `AUTH_KEYCLOAK_ISSUER` unset the app runs as a
+single fixed user (`LEGACY_USER_ID`, default `local-dev`), so you can develop
+offline. Login is enforced only when Keycloak is configured (see Deployment).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Other scripts: `npm run test` (cost-basis + parser unit tests), `npm run build`.
 
-## Learn More
+The local database is a SQLite file at `data/portfolio.db` (gitignored).
 
-To learn more about Next.js, take a look at the following resources:
+## Importing from IBKR
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Create a **Flex Query** in IBKR (Performance & Reports → Flex Queries → Trades),
+format **CSV**, including at least:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```
+Symbol, Buy/Sell, Quantity, TradePrice, IBCommission, CurrencyPrimary,
+DateTime, AssetClass, Description, ListingExchange, TradeID
+```
 
-## Deploy on Vercel
+Run it, download the CSV, and upload it on the **Import** page. The standard
+**Activity Statement** CSV (Reports → Statements) is also auto-detected.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Prices & FX
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Stock prices come from **Yahoo Finance** (keyless), with **Stooq** as fallback.
+- US listings resolve with the bare ticker (`AAPL`). Other exchanges need an
+  exchange suffix set per security on the **Settings** page — e.g. `VWCE.DE` /
+  `VWCE.MI` (Xetra / Milan, EUR), `VUAA.DE`, `BRK.AX` (ASX). A quote whose
+  currency doesn't match the holding is rejected, so an EUR position never picks
+  up a USD-listed price.
+- EUR FX rates come from the ECB via **Frankfurter**.
+- Click **Refresh prices** anytime; when deployed, a daily cron does it for you.
+
+## Data export / API access (for Claude & ad-hoc analysis)
+
+`GET /api/export` returns your full portfolio as JSON — EUR/USD totals, computed
+positions (averages, realized/unrealized, FIFO lots), and raw trades. In the
+browser it uses your login session.
+
+For a **headless client** (Claude, a script, an MCP connector) generate a
+**per-user API token** on the **Settings** page → *Data export / API access*, then:
+
+```bash
+curl -H "Authorization: Bearer <token>" https://<APP_HOST>/api/export
+```
+
+- The token reads **only your own** export — no other user's data, and no other
+  endpoint. It's a 256-bit random value stored per user.
+- **Regenerate** to rotate (the old token dies immediately) or **Revoke** to
+  disable it; the in-app export keeps working via your session either way.
+- Locally (no Keycloak) the app runs single-user, so `/api/export` is reachable
+  without a token — the token matters once deployed behind Keycloak.
+
+For direct SQL without the server: `node scripts/query.mjs "SELECT * FROM trades"`.
+
+## Deployment (Keycloak login, reachable from your phone)
+
+Because Keycloak needs a persistent process (Vercel-style serverless can't host
+it), the app ships a **Docker Compose** stack — the app, **Keycloak**, its
+**Postgres**, and **Caddy** for automatic HTTPS. Each Keycloak user gets an
+isolated portfolio.
+
+### What you need
+
+- A host that runs Docker and stays on. Free options:
+  - **Oracle Cloud Free Tier** (Ampere ARM VM, free forever, plenty of RAM) —
+    the best "real server for free."
+  - **Your own always-on machine + a Cloudflare Tunnel** (free HTTPS + hostname,
+    no public IP or port-forwarding needed).
+  - A cheap VPS (e.g. Hetzner CX22 ~€4/mo, or a **Websupport VPS**). NOTE:
+    Websupport **shared/web** hosting will NOT work — no Node/Docker/Keycloak.
+- A hostname that resolves to the server. Free: **DuckDNS** (`<sub>.duckdns.org`)
+  — its wildcard means `app.<sub>.duckdns.org` and `auth.<sub>.duckdns.org` both
+  resolve to your IP — or a Cloudflare Tunnel hostname.
+- Ports **80** and **443** reachable (for Caddy's Let's Encrypt certs). With a
+  Cloudflare Tunnel you don't expose ports at all.
+
+### Steps
+
+1. **DNS:** point `APP_HOST` and `AUTH_HOST` at the server (DuckDNS: one update
+   covers all sub-subdomains).
+2. **Configure:** `cp .env.deploy.example .env` and fill it in. Generate secrets:
+   ```bash
+   openssl rand -base64 32   # AUTH_SECRET
+   openssl rand -hex 16      # CRON_SECRET, and passwords
+   ```
+   Set `AUTH_KEYCLOAK_SECRET` to any random string, and put the **same** value in
+   `keycloak/realm-export.json` (the client `"secret"`).
+3. **Point the Keycloak client at your host** — replace the redirect placeholder
+   before the first boot:
+   ```bash
+   sed -i "s/REPLACE_WITH_APP_HOST/$APP_HOST/g" keycloak/realm-export.json
+   ```
+   (Or edit the client's redirect URIs later in the Keycloak console.)
+4. **Launch:** `docker compose up -d --build`. Caddy fetches HTTPS certs, Keycloak
+   imports the `savings` realm + `savings-app` client, and the app creates its DB
+   schema on first request.
+5. **Create users:** open `https://$AUTH_HOST/`, sign in to the admin console with
+   `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD`, switch to the **savings** realm,
+   and add a user (set a password under Credentials). Repeat per person — each
+   gets their own portfolio.
+6. **Sign in:** open `https://$APP_HOST/`; you're redirected to Keycloak to log
+   in. Existing local data is owned by `LEGACY_USER_ID`; to claim it, set that env
+   to your Keycloak user id (Users → your user → the ID field).
+
+### Daily price refresh (cron)
+
+`GET /api/prices/refresh` with `Authorization: Bearer $CRON_SECRET` refreshes
+**every** user's holdings. Add it to the host's crontab:
+
+```cron
+0 22 * * *  curl -fsS -H "Authorization: Bearer <CRON_SECRET>" https://<APP_HOST>/api/prices/refresh
+```
+
+Manual refresh from the app (the **Refresh prices** button, a `POST`) only
+touches the signed-in user's holdings.
+
+### Managed alternative (no Keycloak)
+
+If you don't need multiple users, you can still run just the app anywhere that
+runs a Node server (`npm run build && npm run start`) with libSQL in `file:` mode
+on a persistent disk (or a Turso `DATABASE_URL`). Leave the Keycloak env vars
+unset and it runs single-user under `LEGACY_USER_ID`.
+
+## How "keep the original price" works
+
+For each security, trades are the source of truth and everything is computed on
+read:
+
+- **Average cost** rises on buys; a sell realizes P/L against the average without
+  changing it; a full close resets the pool.
+- **Original average** is captured the moment you first sell and then never moves
+  — so after you sell out and buy back, the position still shows what you
+  originally paid, with the profit you took banked separately.
+- **FIFO** consumes oldest lots first for the tax view (realized P/L per year).
+
+See `src/lib/costBasis.ts` and its tests in `src/lib/costBasis.test.ts`.
+
+## Project structure
+
+```
+src/lib/        costBasis, options, ibkr parser, prices/FX, libSQL db + repo
+                (all reads/writes scoped by user_id), portfolio, tax, analytics
+src/lib/session.ts  requireUser()/getUserId() — resolves the Keycloak user, or a
+                    fixed dev user when Keycloak isn't configured
+src/auth.ts     Auth.js v5 config (Keycloak provider); handlers under
+                src/app/api/auth/[...nextauth]
+src/app/        pages (dashboard, analytics, tax, options, import, trades,
+                positions/[symbol], settings) + API route handlers under src/app/api
+src/components/  client + display components
+Dockerfile, docker-compose.yml, Caddyfile, keycloak/  self-host stack
+fixtures/       sample IBKR CSV
+```

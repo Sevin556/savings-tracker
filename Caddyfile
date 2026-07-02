@@ -1,0 +1,15 @@
+# Automatic HTTPS (Let's Encrypt) for the app and Keycloak. Hostnames come from
+# the environment (set in .env). Certs are issued over HTTP-01 on port 80, so
+# both hostnames must resolve to this server.
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$APP_HOST} {
+	reverse_proxy app:3000
+}
+
+{$AUTH_HOST} {
+	reverse_proxy keycloak:8080
+}
