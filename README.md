@@ -30,6 +30,18 @@ grouped by native currency, and a combined EUR total.
   production, with the same code.
 - **Auth.js v5** with a **Keycloak** OIDC provider (login + per-user data).
 
+## Repository layout
+
+```
+.                     the Next.js app (source of truth: Dockerfile, docker-compose,
+                      Caddyfile, keycloak/ realm — the deploy stack runs from here)
+infra/                Terraform to deploy the whole stack to AWS (see infra/README.md)
+.github/workflows/    CI — app: tsc + tests + build; terraform: fmt + validate
+```
+
+CI runs on every push and pull request: `ci.yml` type-checks, tests, and builds
+the app; `terraform.yml` formats + validates `infra/`.
+
 ## Getting started (local)
 
 > This repo lives in WSL. A clean, self-contained Node 24 is installed at

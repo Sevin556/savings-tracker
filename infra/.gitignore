@@ -1,0 +1,18 @@
+# Terraform working dir + downloaded providers (large, machine-specific).
+.terraform/
+
+# State files: describe your real infrastructure and can contain secrets.
+# Keep them out of git (use an S3 remote backend for teams — see README).
+*.tfstate
+*.tfstate.*
+tfplan
+crash.log
+crash.*.log
+
+# Your filled-in variables. Keep the .example in git, not the real one.
+*.tfvars
+!*.tfvars.example
+
+# The dependency lock file SHOULD be committed so everyone gets identical
+# provider versions — it is NOT ignored (listed here only for clarity).
+# .terraform.lock.hcl

@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 
-// Run the multi-user migration against a COPY of the real DB backup.
+// Runs the multi-user migration against a COPY of the real DB backup. That
+// backup is gitignored (local only), so this suite is skipped in CI, where the
+// file is absent.
 const SRC = "data/portfolio.db.bak";
-const DST = "/tmp/mig-test.db";
-fs.copyFileSync(SRC, DST);
-process.env.DATABASE_URL = `file:${DST}`;
-process.env.LEGACY_USER_ID = "test-legacy";
 
-const { getDb } = await import("./db");
-
-describe("multi-user migration (on a copy of real data)", () => {
+describe.skipIf(!fs.existsSync(SRC))("multi-user migration (on a copy of real data)", () => {
   it("adds user_id, preserves rows, and enables per-user uniqueness", async () => {
+    const DST = "/tmp/mig-test.db";
+    fs.copyFileSync(SRC, DST);
+    process.env.DATABASE_URL = `file:${DST}`;
+    process.env.LEGACY_USER_ID = "test-legacy";
+    const { getDb } = await import("./db");
     const db = await getDb();
 
     const info = await db.execute("PRAGMA table_info(securities)");
