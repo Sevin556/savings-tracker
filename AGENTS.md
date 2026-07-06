@@ -59,9 +59,10 @@ Verification gate before committing/deploying:
   securities, batches, prices/refresh, auth/[...nextauth]).
 - **`src/components/`** — client + display components.
 - **`src/auth.ts`** — Auth.js v5 config (Keycloak provider).
-- **`infra/`** — Terraform to deploy to AWS (see `infra/README.md`).
-- **`.github/workflows/`** — CI (`ci.yml`: tsc+test+build) and `terraform.yml`.
-- Deploy: `Dockerfile`, `docker-compose.yml`, `Caddyfile`, `keycloak/realm-export.json`.
+- **`.github/workflows/`** — CI (`ci.yml`: tsc+test+build).
+- Deploy stack (lives here): `Dockerfile`, `docker-compose.yml`, `Caddyfile`,
+  `keycloak/realm-export.json`. The **Terraform to provision AWS is a separate
+  repo**, `savings-tracker-infra` (its cloud-init clones this repo and runs compose).
 
 ## Conventions (do this or you'll break things)
 

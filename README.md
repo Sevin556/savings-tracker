@@ -33,14 +33,17 @@ grouped by native currency, and a combined EUR total.
 ## Repository layout
 
 ```
-.                     the Next.js app (source of truth: Dockerfile, docker-compose,
-                      Caddyfile, keycloak/ realm — the deploy stack runs from here)
-infra/                Terraform to deploy the whole stack to AWS (see infra/README.md)
-.github/workflows/    CI — app: tsc + tests + build; terraform: fmt + validate
+.                     the Next.js app + its deploy stack (Dockerfile, docker-compose,
+                      Caddyfile, keycloak/ realm — the container stack runs from here)
+.github/workflows/    CI — ci.yml: tsc + tests + build
 ```
 
 CI runs on every push and pull request: `ci.yml` type-checks, tests, and builds
-the app; `terraform.yml` formats + validates `infra/`.
+the app.
+
+The **AWS provisioning (Terraform) lives in a separate repo**,
+[`savings-tracker-infra`](https://github.com/you/savings-tracker-infra), grouped
+with this one. Its cloud-init clones this app repo and runs `docker compose`.
 
 ## Getting started (local)
 
