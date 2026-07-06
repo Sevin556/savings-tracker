@@ -97,5 +97,6 @@ Verification gate before committing/deploying:
 ## Skills
 
 Project skills in `.claude/skills/`: **add-api-route** (multi-tenant route pattern),
-**data-model-change** (schema/repo/migration safely), **deploy** (local Docker +
-AWS Terraform). Invoke them for those workflows.
+**data-model-change** (schema/repo/migration safely), **cost-basis-engine** (the
+cost-basis/options domain logic + its invariants), **deploy** (local Docker + AWS
+Terraform). Invoke them for those workflows.
