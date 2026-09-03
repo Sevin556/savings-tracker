@@ -84,6 +84,18 @@ const SNAPSHOTS_COLS = `
   PRIMARY KEY (user_id, date)
 `;
 
+const CALENDAR_COLS = `
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL,
+  event_date TEXT NOT NULL,
+  title TEXT NOT NULL,
+  category TEXT,
+  symbol TEXT,
+  notes TEXT,
+  source TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+`;
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS securities (${SECURITIES_COLS});
 CREATE TABLE IF NOT EXISTS import_batches (${BATCHES_COLS});
@@ -99,10 +111,12 @@ CREATE TABLE IF NOT EXISTS fx_rates (
 CREATE TABLE IF NOT EXISTS settings (${SETTINGS_COLS});
 CREATE TABLE IF NOT EXISTS splits (${SPLITS_COLS});
 CREATE TABLE IF NOT EXISTS snapshots (${SNAPSHOTS_COLS});
+CREATE TABLE IF NOT EXISTS calendar_events (${CALENDAR_COLS});
 
 CREATE INDEX IF NOT EXISTS idx_trades_security ON trades(security_id);
 CREATE INDEX IF NOT EXISTS idx_splits_security ON splits(security_id);
 CREATE INDEX IF NOT EXISTS idx_trades_datetime ON trades(trade_datetime);
+CREATE INDEX IF NOT EXISTS idx_calendar_user_date ON calendar_events(user_id, event_date);
 `;
 
 // Idempotent column additions for DBs created before these columns existed.

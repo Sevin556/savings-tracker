@@ -21,6 +21,10 @@ grouped by native currency, and a combined EUR total.
   combined EUR figure.
 - **Multi-user** — sign in with **Keycloak** (OIDC); each user gets their own
   fully isolated portfolio. Runs with no login locally for development.
+- **Calendar** — a lightweight log of news and catalysts (earnings dates, macro
+  events, custom notes), optionally tied to a symbol. Manage it in the app at
+  `/calendar`, or from the command line with `node scripts/calendar.mjs`
+  (`add`/`list`/`delete` — see the script's header for usage).
 - **Mobile-first** responsive UI.
 
 ## Tech stack

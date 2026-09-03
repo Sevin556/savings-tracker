@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/analytics", label: "Analytics" },
   { href: "/options", label: "Options" },
   { href: "/tax", label: "Tax" },
+  { href: "/calendar", label: "Calendar" },
   { href: "/import", label: "Import" },
   { href: "/trades", label: "Trades" },
   { href: "/settings", label: "Settings" },

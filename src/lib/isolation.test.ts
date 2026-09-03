@@ -20,6 +20,9 @@ const {
   setSetting,
   getUserIdByExportToken,
   EXPORT_TOKEN_KEY,
+  addCalendarEvent,
+  getCalendarEvents,
+  deleteCalendarEvent,
 } = await import("./repo");
 
 const A = "user-a";
@@ -132,5 +135,25 @@ describe("export-token lookup", () => {
     expect(await getUserIdByExportToken("token-aaa")).not.toBe(B);
     expect(await getUserIdByExportToken("not-a-real-token")).toBeNull();
     expect(await getUserIdByExportToken("")).toBeNull();
+  });
+});
+
+describe("calendar events", () => {
+  it("keeps one user's events invisible to another, and delete is scoped", async () => {
+    const aId = await addCalendarEvent(A, { eventDate: "2026-08-01", title: "A's earnings" });
+    await addCalendarEvent(B, { eventDate: "2026-08-02", title: "B's FOMC", category: "fed" });
+
+    const aEvents = await getCalendarEvents(A);
+    const bEvents = await getCalendarEvents(B);
+    expect(aEvents.map((e) => e.title)).toEqual(["A's earnings"]);
+    expect(bEvents.map((e) => e.title)).toEqual(["B's FOMC"]);
+
+    // B can't delete A's event by guessing its id.
+    await deleteCalendarEvent(B, aId);
+    expect(await getCalendarEvents(A)).toHaveLength(1);
+
+    // A can delete their own.
+    await deleteCalendarEvent(A, aId);
+    expect(await getCalendarEvents(A)).toHaveLength(0);
   });
 });

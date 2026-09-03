@@ -565,3 +565,78 @@ export async function getSnapshots(userId: string): Promise<Snapshot[]> {
     };
   });
 }
+
+// --- Calendar (news / catalysts — earnings, macro events, custom notes) ---
+
+export interface CalendarEvent {
+  id: number;
+  eventDate: string; // YYYY-MM-DD
+  title: string;
+  category: string | null; // freeform: 'earnings' | 'fed' | 'economic' | 'dividend' | 'other' | ...
+  symbol: string | null; // optional link to a holding; not FK-enforced
+  notes: string | null;
+  source: string | null; // optional URL/citation
+  createdAt: string;
+}
+
+export interface CalendarEventInput {
+  eventDate: string;
+  title: string;
+  category?: string | null;
+  symbol?: string | null;
+  notes?: string | null;
+  source?: string | null;
+}
+
+function toCalendarEvent(r: Row): CalendarEvent {
+  return {
+    id: num(r.id),
+    eventDate: str(r.event_date),
+    title: str(r.title),
+    category: strOrNull(r.category),
+    symbol: strOrNull(r.symbol),
+    notes: strOrNull(r.notes),
+    source: strOrNull(r.source),
+    createdAt: str(r.created_at),
+  };
+}
+
+/** All calendar events for a user, oldest first. Filter client-side by date for
+ *  "upcoming"/"past" views — the table is small enough that this stays simple. */
+export async function getCalendarEvents(userId: string): Promise<CalendarEvent[]> {
+  const db = await getDb();
+  const res = await db.execute({
+    sql: "SELECT * FROM calendar_events WHERE user_id = ? ORDER BY event_date ASC, id ASC",
+    args: [userId],
+  });
+  return res.rows.map((r) => toCalendarEvent(r as Row));
+}
+
+export async function addCalendarEvent(
+  userId: string,
+  input: CalendarEventInput
+): Promise<number> {
+  const db = await getDb();
+  const res = await db.execute({
+    sql: `INSERT INTO calendar_events (user_id, event_date, title, category, symbol, notes, source)
+          VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    args: [
+      userId,
+      input.eventDate,
+      input.title,
+      input.category ?? null,
+      input.symbol ?? null,
+      input.notes ?? null,
+      input.source ?? null,
+    ],
+  });
+  return Number(res.rows[0].id);
+}
+
+export async function deleteCalendarEvent(userId: string, id: number): Promise<void> {
+  const db = await getDb();
+  await db.execute({
+    sql: "DELETE FROM calendar_events WHERE id = ? AND user_id = ?",
+    args: [id, userId],
+  });
+}

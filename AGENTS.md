@@ -50,13 +50,19 @@ Verification gate before committing/deploying:
   - `tax.ts` — `getTaxReport(userId)`: Slovak 1-year exemption; options taxable.
   - `analytics.ts` — allocation / performers / realized-by-year (pure).
   - `db.ts` — libSQL client, `SCHEMA`, idempotent `COLUMN_MIGRATIONS`, multi-user
-    migration. `repo.ts` — every read/write (see conventions).
+    migration. `repo.ts` — every read/write (see conventions), incl.
+    `calendar_events` (news/catalysts: `getCalendarEvents`, `addCalendarEvent`,
+    `deleteCalendarEvent` — freeform `category`/optional `symbol`, no auto-fetch,
+    curated by hand or by Claude in conversation). **`scripts/calendar.mjs`** is a
+    zero-dep CLI for this table (`add`/`list [--all]`/`delete`, self-creates the
+    table) — use it directly to look up or log events for the user instead of
+    going through the app, e.g. `node scripts/calendar.mjs list`.
   - `session.ts` — `requireUser()` (pages), `getUserId()` (API), `getExportUserId(req)`.
   - `money.ts` — currency formatting + EUR/USD conversion. `types.ts` — shared types.
 - **`src/app/`** — App Router pages (`/` dashboard, `analytics`, `tax`, `options`,
-  `positions/[symbol]`, `import`, `trades`, `settings`) + API handlers under
-  `src/app/api/**` (import, export, export-token, trades, positions, splits,
-  securities, batches, prices/refresh, auth/[...nextauth]).
+  `calendar`, `positions/[symbol]`, `import`, `trades`, `settings`) + API handlers
+  under `src/app/api/**` (import, export, export-token, trades, positions, splits,
+  securities, batches, calendar, prices/refresh, auth/[...nextauth]).
 - **`src/components/`** — client + display components.
 - **`src/auth.ts`** — Auth.js v5 config (Keycloak provider).
 - **`.github/workflows/`** — CI (`ci.yml`: tsc+test+build).
