@@ -4,6 +4,7 @@ import {
   ensureSecurity,
   finalizeImportBatch,
   insertTrade,
+  tradeExistsByNaturalKey,
 } from "./repo";
 
 export interface ImportSummary {
@@ -47,6 +48,23 @@ export async function importIbkrCsv(
         optRight: t.right,
       });
       secCache.set(t.symbol, securityId);
+    }
+
+    // Exports without an execution-id column get a synthesized exec id, which
+    // never matches the real IBKR id already stored for the same fill — so
+    // dedupe those on the natural key instead, or the trade imports twice.
+    if (
+      t.execIdSynthetic &&
+      (await tradeExistsByNaturalKey(userId, {
+        securityId,
+        side: t.side,
+        quantity: t.quantity,
+        price: t.price,
+        tradeDatetime: t.tradeDatetime,
+      }))
+    ) {
+      duplicates++;
+      continue;
     }
 
     const inserted = await insertTrade(userId, {

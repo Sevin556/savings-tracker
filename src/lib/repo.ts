@@ -236,6 +236,44 @@ export async function insertTrade(userId: string, input: TradeInput): Promise<bo
   return res.rowsAffected > 0;
 }
 
+/** Does a trade with this natural key already exist, whatever its exec id?
+ *
+ *  Used only for imports whose CSV had no execution-id column: the parser
+ *  synthesizes an id for those, which can never match the REAL IBKR id already
+ *  stored for the same fill from an earlier export — so the same trade would
+ *  import twice. Trades that carry a real IBKR exec id are deduped on that id
+ *  alone, so genuine partial fills (identical size/price/second, distinct exec
+ *  ids) still import separately. Amounts compared with a tolerance, not float
+ *  equality. */
+export async function tradeExistsByNaturalKey(
+  userId: string,
+  key: {
+    securityId: number;
+    side: Side;
+    quantity: number;
+    price: number;
+    tradeDatetime: string;
+  }
+): Promise<boolean> {
+  const db = await getDb();
+  const res = await db.execute({
+    sql: `SELECT 1 FROM trades
+          WHERE user_id = ? AND security_id = ? AND side = ? AND trade_datetime = ?
+            AND ABS(quantity - ?) < 0.0000001
+            AND ABS(price - ?) < 0.0000001
+          LIMIT 1`,
+    args: [
+      userId,
+      key.securityId,
+      key.side,
+      key.tradeDatetime,
+      key.quantity,
+      key.price,
+    ],
+  });
+  return res.rows.length > 0;
+}
+
 export async function getAllTrades(userId: string): Promise<StoredTrade[]> {
   const db = await getDb();
   const res = await db.execute({

@@ -10,6 +10,10 @@ export interface ParsedTrade {
   commission: number; // abs
   tradeDatetime: string; // ISO-ish: YYYY-MM-DDTHH:MM:SS
   execId: string; // stable dedupe key (synthesized if IBKR didn't provide one)
+  /** True when execId was synthesized because the CSV had no execution-id column.
+   *  A synthesized id never matches the real IBKR id for the same fill, so the
+   *  importer falls back to natural-key matching for these (see import.ts). */
+  execIdSynthetic: boolean;
   assetClass: string | null;
   name: string | null;
   exchange: string | null;
@@ -78,7 +82,7 @@ function isTrackedAsset(assetClass: string | null): boolean {
   return /opt|option|stk|stock|etf|equity|fund|adr|share/.test(x);
 }
 
-function synthExecId(p: Omit<ParsedTrade, "execId">): string {
+function synthExecId(p: Omit<ParsedTrade, "execId" | "execIdSynthetic">): string {
   return `${p.symbol}|${p.tradeDatetime}|${p.side}|${p.quantity}|${p.price}|${p.currency}`;
 }
 
@@ -154,7 +158,11 @@ function buildTrade(
     expiry,
     right,
   };
-  return { ...base, execId: providedId || synthExecId(base) };
+  return {
+    ...base,
+    execId: providedId || synthExecId(base),
+    execIdSynthetic: !providedId,
+  };
 }
 
 function parseFlex(rows: string[][]): ParseResult {
