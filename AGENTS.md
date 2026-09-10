@@ -44,7 +44,10 @@ Verification gate before committing/deploying:
     auto-expiry). `options.test.ts`, `options.integration.test.ts`.
   - `ibkr.ts` — IBKR CSV parser (Flex + Activity, stocks + options). `ibkr.test.ts`.
   - `import.ts` — persists parsed trades (dedupe by exec id).
-  - `prices.ts` — live quotes (Yahoo→Stooq), Yahoo option chains, Frankfurter FX;
+  - `prices.ts` — live quotes (Yahoo→Stooq), option chains via the
+    `yahoo-finance2` package (NOT a raw fetch — Yahoo's option-chain endpoint
+    needs a session cookie/crumb that a hand-rolled fetch handled unreliably;
+    this library manages that internally), Frankfurter FX;
     `refreshPrices(userId)` + `refreshAllUsers()` (cron).
   - `portfolio.ts` — `getPortfolioSummary(userId)`: groups, EUR/USD totals.
   - `tax.ts` — `getTaxReport(userId)`: Slovak 1-year exemption; options taxable.

@@ -1,3 +1,4 @@
+import YahooFinance from "yahoo-finance2";
 import {
   getAllUserIds,
   getSecurities,
@@ -11,6 +12,14 @@ import { getPortfolioSummary } from "./portfolio";
 
 const UA =
   "Mozilla/5.0 (compatible; SavingsTracker/1.0; +https://localhost)"; // some endpoints reject empty UA
+
+// Only for option chains (see fetchOptionChain below). Yahoo's unofficial
+// v7/finance/options endpoint now requires a session "crumb"; a hand-rolled
+// fetch replicating that dance was flaky in practice (worked, then failed with
+// "Invalid Cookie", then returned nothing — all within minutes). This library
+// handles the full cookie/crumb/consent flow properly and was reliable across
+// repeated tests. One instance, reused for every call.
+const yahooFinance = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
 
 /** Default lookup symbol (Yahoo-style). US listings resolve with the bare
  *  symbol; other exchanges need a suffix (e.g. VWCE.DE, BHP.AX) set in Settings. */
@@ -175,25 +184,11 @@ function pickContractPrice(c: { lastPrice?: number; bid?: number; ask?: number }
 
 /** Fetch a Yahoo option chain for one underlying + expiry, mapping strike → premium. */
 async function fetchOptionChain(underlying: string, expiryIso: string): Promise<ChainPrices | null> {
-  const ts = Math.floor(Date.parse(`${expiryIso}T00:00:00Z`) / 1000);
-  if (!Number.isFinite(ts)) return null;
-  const url = `https://query1.finance.yahoo.com/v7/finance/options/${encodeURIComponent(
-    underlying
-  )}?date=${ts}`;
   try {
-    const res = await fetch(url, { headers: { "User-Agent": UA }, cache: "no-store" });
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      optionChain?: {
-        result?: {
-          options?: {
-            calls?: { strike?: number; lastPrice?: number; bid?: number; ask?: number }[];
-            puts?: { strike?: number; lastPrice?: number; bid?: number; ask?: number }[];
-          }[];
-        }[];
-      };
-    };
-    const opt = data.optionChain?.result?.[0]?.options?.[0];
+    const result = await yahooFinance.options(underlying, {
+      date: new Date(`${expiryIso}T00:00:00Z`),
+    });
+    const opt = result.options?.[0];
     if (!opt) return null;
     const calls = new Map<number, number>();
     const puts = new Map<number, number>();
