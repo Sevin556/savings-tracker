@@ -226,8 +226,22 @@ export async function refreshPrices(userId: string): Promise<RefreshResult> {
   const updated: RefreshResult["updated"] = [];
   const failed: string[] = [];
 
-  const stocks = securities.filter((s) => !s.isOption);
-  const optionSecs = securities.filter((s) => s.isOption);
+  // Only price what you still hold. Closed positions (net qty 0) and expired
+  // options have no live market and contribute no market value, so fetching them
+  // is wasted work — and they'd otherwise pile up in `failed` as permanent noise.
+  // Quantities come from the engine (not a raw trade sum) so splits and
+  // auto-expiry are accounted for; it needs no prices to determine them.
+  const before = await getPortfolioSummary(userId);
+  const held = new Set(
+    before.groups
+      .flatMap((g) => g.positions)
+      .filter((p) => Math.abs(p.currentQty) > 1e-9 && !p.expired)
+      .map((p) => p.symbol)
+  );
+  const active = securities.filter((s) => held.has(s.symbol));
+
+  const stocks = active.filter((s) => !s.isOption);
+  const optionSecs = active.filter((s) => s.isOption);
 
   // Network fetches are the slow part — do prices in parallel batches and FX
   // concurrently.
