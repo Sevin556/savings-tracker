@@ -55,8 +55,8 @@ export function ExportTokenManager({ initialToken }: { initialToken: string | nu
     return (
       <div className="rounded-lg border border-border bg-surface p-4">
         <p className="mb-3 text-sm text-muted">
-          No API token yet. Generate one to let a headless client (e.g. Claude) read
-          your export.
+          No API token yet. Generate one to let a headless client (e.g. Claude) read your
+          export and read/log your calendar.
         </p>
         <button
           onClick={generate}
@@ -93,7 +93,10 @@ export function ExportTokenManager({ initialToken }: { initialToken: string | nu
         <div className="mb-1 text-xs uppercase tracking-wide text-muted">Usage</div>
         <pre className="overflow-x-auto rounded-md border border-border bg-background px-2 py-1.5 font-mono text-xs">
           {`curl -H "Authorization: Bearer ${token}" \\
-  ${origin}/api/export`}
+  ${origin}/api/export
+
+curl -H "Authorization: Bearer ${token}" \\
+  ${origin}/api/calendar`}
         </pre>
       </div>
 

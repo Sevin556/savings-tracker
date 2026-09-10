@@ -108,16 +108,26 @@ For a **headless client** (Claude, a script, an MCP connector) generate a
 
 ```bash
 curl -H "Authorization: Bearer <token>" https://<APP_HOST>/api/export
+curl -H "Authorization: Bearer <token>" https://<APP_HOST>/api/calendar
+curl -H "Authorization: Bearer <token>" -X POST -H "Content-Type: application/json" \
+  -d '{"eventDate":"2026-09-17","title":"FOMC rate decision","category":"fed"}' \
+  https://<APP_HOST>/api/calendar
 ```
 
-- The token reads **only your own** export — no other user's data, and no other
-  endpoint. It's a 256-bit random value stored per user.
+- The token is scoped to **only your own** data, across exactly two endpoints —
+  `/api/export` (read) and `/api/calendar` (read + add/delete your calendar
+  events) — nothing else in the app. It's a 256-bit random value stored per user.
 - **Regenerate** to rotate (the old token dies immediately) or **Revoke** to
-  disable it; the in-app export keeps working via your session either way.
-- Locally (no Keycloak) the app runs single-user, so `/api/export` is reachable
-  without a token — the token matters once deployed behind Keycloak.
+  disable it; the in-app export and calendar keep working via your session either way.
+- Locally (no Keycloak) the app runs single-user, so both endpoints are reachable
+  without a token — the token matters once deployed behind Keycloak, since that's
+  what lets a headless Claude session keep logging/reading your calendar remotely,
+  the same way it works when you're talking to Claude locally.
 
 For direct SQL without the server: `node scripts/query.mjs "SELECT * FROM trades"`.
+For the calendar specifically, `node scripts/calendar.mjs` works the same way
+against a local DB file (see *Calendar* above) — the API token is only needed for
+a *deployed* instance.
 
 ## Deployment (Keycloak login, reachable from your phone)
 

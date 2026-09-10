@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { deleteCalendarEvent } from "@/lib/repo";
-import { getUserId } from "@/lib/session";
+import { getExportUserId } from "@/lib/session";
 
 export const runtime = "nodejs";
 
 export async function DELETE(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const userId = await getUserId();
+  const userId = await getExportUserId(req);
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { id } = await params;

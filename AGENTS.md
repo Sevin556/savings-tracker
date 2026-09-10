@@ -53,10 +53,11 @@ Verification gate before committing/deploying:
     migration. `repo.ts` — every read/write (see conventions), incl.
     `calendar_events` (news/catalysts: `getCalendarEvents`, `addCalendarEvent`,
     `deleteCalendarEvent` — freeform `category`/optional `symbol`, no auto-fetch,
-    curated by hand or by Claude in conversation). **`scripts/calendar.mjs`** is a
-    zero-dep CLI for this table (`add`/`list [--all]`/`delete`, self-creates the
-    table) — use it directly to look up or log events for the user instead of
-    going through the app, e.g. `node scripts/calendar.mjs list`.
+    curated by hand or by Claude in conversation). Two ways to reach it depending
+    on where you're running: **`scripts/calendar.mjs`** is a zero-dep CLI
+    (`add`/`list [--all]`/`delete`, self-creates the table) for direct DB access
+    when working locally in this repo; **`/api/calendar`** (bearer-token capable,
+    see convention 3) is for a *deployed* instance you don't have shell access to.
   - `session.ts` — `requireUser()` (pages), `getUserId()` (API), `getExportUserId(req)`.
   - `money.ts` — currency formatting + EUR/USD conversion. `types.ts` — shared types.
 - **`src/app/`** — App Router pages (`/` dashboard, `analytics`, `tax`, `options`,
@@ -81,8 +82,12 @@ Verification gate before committing/deploying:
    - Server pages: `const userId = await requireUser();`
    - Local dev with Keycloak unset → single fixed user `LEGACY_USER_ID`
      (default `local-dev`), which owns the migrated real data.
-3. **`/api/export`** also accepts `Authorization: Bearer <token>` (per-user token
-   from Settings) via `getExportUserId(req)` — for headless/Claude access.
+3. **`/api/export` and `/api/calendar`** also accept `Authorization: Bearer <token>`
+   (per-user token from Settings) via `getExportUserId(req)` — for headless/Claude
+   access to a *deployed* instance. Any new endpoint meant for the same kind of
+   access should use `getExportUserId(req)` too; everything else stays session-only
+   (`getUserId()`/`requireUser()`) — extend the token's reach deliberately, not by
+   default.
 4. **Money:** never hardcode currency math; use `money.ts`; keep native + EUR totals.
 5. Match surrounding style; keep engines pure and add a test when you change them.
 

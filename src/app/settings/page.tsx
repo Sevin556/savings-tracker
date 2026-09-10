@@ -75,11 +75,12 @@ export default async function SettingsPage() {
       <section>
         <h2 className="mb-2 text-lg font-semibold">Data export / API access</h2>
         <p className="mb-3 text-sm text-muted">
-          The <code className="font-mono">/api/export</code> endpoint returns your full
-          portfolio as JSON for analysis. In the browser it uses your login; a headless
-          client (e.g. Claude) authenticates with the per-user token below. The token
-          reads <strong>only your</strong> export — nothing else. Regenerate to rotate,
-          or revoke to disable it.
+          <code className="font-mono">/api/export</code> returns your full portfolio as JSON, and{" "}
+          <code className="font-mono">/api/calendar</code> reads and logs your news/catalyst
+          calendar. In the browser both use your login; a headless client (e.g. Claude)
+          authenticates with the per-user token below instead. The token is scoped to{" "}
+          <strong>only your</strong> data across those two endpoints — nothing else in the app.
+          Regenerate to rotate, or revoke to disable it.
         </p>
         <ExportTokenManager initialToken={exportToken} />
       </section>

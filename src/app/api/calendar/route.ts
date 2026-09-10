@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { addCalendarEvent, getCalendarEvents } from "@/lib/repo";
-import { getUserId } from "@/lib/session";
+import { getExportUserId } from "@/lib/session";
 
 export const runtime = "nodejs";
 
@@ -14,8 +14,12 @@ const schema = z.object({
   source: z.string().max(500).optional().nullable(),
 });
 
-export async function GET() {
-  const userId = await getUserId();
+// Accepts the same per-user `Authorization: Bearer <token>` as /api/export (see
+// Settings), in addition to the browser session — so a headless client (e.g.
+// Claude) can read and log calendar events against a deployed instance, not
+// just in local dev.
+export async function GET(req: Request) {
+  const userId = await getExportUserId(req);
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const events = await getCalendarEvents(userId);
@@ -23,7 +27,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const userId = await getUserId();
+  const userId = await getExportUserId(req);
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = await req.json().catch(() => null);
