@@ -153,3 +153,55 @@ describe("valuePosition", () => {
     expect(v.unrealized).toBeNull();
   });
 });
+
+describe("computePosition — original price vs adding new money", () => {
+  it("keeps the original price when selling out and rebuying the SAME amount", () => {
+    const pos = computePosition([
+      t("BUY", "2024-01-01T10:00:00Z", 100, 10),
+      t("SELL", "2024-06-01T10:00:00Z", 100, 30),
+      t("BUY", "2024-09-01T10:00:00Z", 100, 28),
+    ]);
+    // Re-entering a position you already held is not new money.
+    expect(pos.originalAvgCost).toBeCloseTo(10, 6);
+    expect(pos.currentAvgCost).toBeCloseTo(28, 6);
+  });
+
+  it("blends in only the shares that exceed the size previously held", () => {
+    const pos = computePosition([
+      t("BUY", "2024-01-01T10:00:00Z", 100, 10),
+      t("SELL", "2024-06-01T10:00:00Z", 100, 30),
+      t("BUY", "2024-09-01T10:00:00Z", 100, 28), // rebuy — protected
+      t("BUY", "2024-10-01T10:00:00Z", 100, 20), // genuinely new money
+    ]);
+    // (100 x 10 + 100 x 20) / 200
+    expect(pos.originalAvgCost).toBeCloseTo(15, 6);
+    expect(pos.currentQty).toBeCloseTo(200, 6);
+  });
+
+  it("keeps the original price when only trimming and topping back up", () => {
+    const pos = computePosition([
+      t("BUY", "2024-01-01T10:00:00Z", 100, 10),
+      t("SELL", "2024-06-01T10:00:00Z", 40, 30),
+      t("BUY", "2024-09-01T10:00:00Z", 40, 5),
+    ]);
+    expect(pos.originalAvgCost).toBeCloseTo(10, 6);
+  });
+
+  it("blends a partial top-up that overshoots the previous size", () => {
+    const pos = computePosition([
+      t("BUY", "2024-01-01T10:00:00Z", 100, 10),
+      t("SELL", "2024-06-01T10:00:00Z", 50, 30),
+      t("BUY", "2024-09-01T10:00:00Z", 100, 6), // 50 rebuy + 50 new
+    ]);
+    // (100 x 10 + 50 x 6) / 150
+    expect(pos.originalAvgCost).toBeCloseTo(1300 / 150, 6);
+  });
+
+  it("still blends straight accumulation with no sells at all", () => {
+    const pos = computePosition([
+      t("BUY", "2024-01-01T10:00:00Z", 100, 10),
+      t("BUY", "2024-02-01T10:00:00Z", 100, 20),
+    ]);
+    expect(pos.originalAvgCost).toBeCloseTo(15, 6);
+  });
+});

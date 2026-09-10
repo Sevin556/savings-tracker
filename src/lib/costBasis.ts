@@ -51,8 +51,11 @@ export function adjustTradesForSplits(
  *  - FIFO (the tax view): sells consume the oldest open lots first; realized
  *    P/L is also bucketed per calendar year.
  *
- * `originalAvgCost` is captured as the average just before the first sell and
- * then preserved permanently — this is the "keep the original price" number.
+ * `originalAvgCost` is the "keep the original price" number. It applies to a
+ * protected share count (`origQty`): sells never move it, so selling and buying
+ * the same amount back keeps the price you originally paid. Only a buy that
+ * takes the position ABOVE that protected size counts as new money, and just
+ * the excess shares blend in at what you actually paid for them.
  *
  * All monetary outputs are in the security's native currency.
  */
@@ -68,9 +71,12 @@ export function computePosition(input: Trade[]): PositionResult {
   // FIFO queue of open lots.
   const fifo: OpenLot[] = [];
 
-  // Original average price, frozen at the first sell.
-  let originalAvgCost: number | null = null;
-  let originalCaptured = false;
+  // Original average price, tracked against a "protected" share count.
+  // Sells never disturb it, so trimming and buying the same amount back keeps
+  // the old price. A buy only moves it to the extent it takes the position
+  // ABOVE the protected size — i.e. genuinely new money, not a re-entry.
+  let origQty = 0; // shares the original average applies to
+  let origCostTotal = 0; // their total cost, incl. commissions
 
   let totalBuyQty = 0;
   let totalSellQty = 0;
@@ -87,6 +93,18 @@ export function computePosition(input: Trade[]): PositionResult {
     if (t.side === "BUY") {
       totalBuyQty += qty;
       const lotCost = qty * t.price + commission;
+
+      // Shares that merely rebuild a position you previously held (up to
+      // `origQty`) inherit the old original price; anything beyond that is new
+      // money and blends in at what you actually paid. `avgQty` is still the
+      // pre-buy holding at this point.
+      const rebuyRoom = Math.max(0, origQty - avgQty);
+      const newShares = Math.max(0, qty - rebuyRoom);
+      if (newShares > EPS) {
+        origCostTotal += newShares * (lotCost / qty);
+        origQty += newShares;
+      }
+
       avgCostTotal += lotCost;
       avgQty += qty;
       fifo.push({
@@ -101,11 +119,9 @@ export function computePosition(input: Trade[]): PositionResult {
     totalSellQty += qty;
     sellGross += qty * t.price;
 
-    // Capture the original average price the moment we first start selling.
-    if (!originalCaptured) {
-      originalAvgCost = avgQty > EPS ? avgCostTotal / avgQty : null;
-      originalCaptured = true;
-    }
+    // Sells deliberately leave origQty/origCostTotal untouched: that's what
+    // lets you sell and buy the same amount back without losing the original
+    // price you paid.
 
     const proceeds = qty * t.price - commission;
 
@@ -157,7 +173,7 @@ export function computePosition(input: Trade[]): PositionResult {
     currency,
     currentQty,
     currentAvgCost,
-    originalAvgCost: originalCaptured ? originalAvgCost : currentAvgCost,
+    originalAvgCost: origQty > EPS ? origCostTotal / origQty : null,
     totalBuyQty,
     totalSellQty,
     avgSellPrice: totalSellQty > 0 ? sellGross / totalSellQty : null,
