@@ -2,12 +2,12 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f1f5f9;
+  --background: #f4f7f6;
   --surface: #ffffff;
   --foreground: #0f172a;
   --muted: #64748b;
   --border: #e2e8f0;
-  --primary: #0f172a;
+  --primary: #155b4d;
   --primary-foreground: #ffffff;
 }
 
@@ -17,7 +17,7 @@
   --foreground: #e8edf5;
   --muted: #93a4bd;
   --border: #283447;
-  --primary: #e2e8f0;
+  --primary: #9ae4cc;
   --primary-foreground: #0f172a;
 }
 
@@ -40,6 +40,11 @@ body {
 }
 
 /* Numbers line up nicely in tables. */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 .tabular {
   font-variant-numeric: tabular-nums;
   font-family: var(--font-geist-mono), ui-monospace, monospace;

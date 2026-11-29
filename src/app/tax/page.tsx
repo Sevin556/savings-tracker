@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { getTaxReport } from "@/lib/tax";
+import { addKnownAmounts, getTaxReport } from "@/lib/tax";
 import { requireUser } from "@/lib/session";
 import { formatMoney, formatQty } from "@/lib/money";
 import { Pnl } from "@/components/display";
@@ -21,8 +21,10 @@ export default async function TaxPage() {
   const r = await getTaxReport(userId);
   const ratePct = `${(r.rate * 100).toFixed(0)}%`;
   const notFree = r.openLots.filter((l) => !l.isFree);
-  const freeCount = r.openLots.length - notFree.length;
-  const exposureNow = notFree.reduce((s, l) => s + (l.estTaxIfSoldEur ?? 0), 0);
+  const free = r.openLots.filter((l) => l.isFree);
+  const exposureNow = notFree.map(l => l.estTaxIfSoldEur).reduce(addKnownAmounts, 0);
+  const savedNow = free.map(l => l.taxSavedEur).reduce(addKnownAmounts, 0);
+  const freeGain = free.map(l => l.unrealizedEur).reduce(addKnownAmounts, 0);
 
   return (
     <div className="space-y-6">
@@ -39,7 +41,8 @@ export default async function TaxPage() {
         {formatMoney(r.allowanceEur, "EUR")}/yr securities allowance. Gains are converted to EUR at
         the latest FX rate (real filing uses the ECB rate at each trade date) and this ignores the
         health levy and the higher-income bracket. Verify with a tax advisor.
-        {!r.fxComplete && " Some FX rates are missing, so EUR figures are partial."}
+        {(!r.fxComplete || r.openLots.some(l => l.unrealizedEur === null)) &&
+          " Some prices or exchange rates are missing. A dash marks amounts that cannot be calculated. Try refreshing prices."}
       </p>
 
       {!r.hasData ? (
@@ -52,15 +55,18 @@ export default async function TaxPage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <Card label="Tax if sold today" hint="on holdings under 1 year">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Card label="Tax if sold today" hint={`${notFree.length} lot(s) under 1 year`}>
               {formatMoney(exposureNow, "EUR")}
             </Card>
-            <Card label="Lots not yet tax-free" hint="held under 1 year">
-              {notFree.length}
+            <Card label="Tax saved by waiting" hint={`${free.length} lot(s) over 1 year`}>
+              {formatMoney(savedNow, "EUR")}
             </Card>
-            <Card label="Lots already tax-free" hint="held over 1 year">
-              {freeCount}
+            <Card label="Gains already tax-free" hint="unrealized, exempt if sold now">
+              <Pnl value={freeGain} currency="EUR" />
+            </Card>
+            <Card label="Next lot frees up" hint={notFree.length > 0 ? notFree[0].symbol : undefined}>
+              {notFree.length > 0 ? `${notFree[0].daysLeft} days` : "—"}
             </Card>
           </div>
 
@@ -75,7 +81,7 @@ export default async function TaxPage() {
                   <thead>
                     <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
                       <th className="px-3 py-2 font-medium">Year</th>
-                      <th className="px-3 py-2 text-right font-medium">Taxable gain (≤1y)</th>
+                      <th className="px-3 py-2 text-right font-medium">Taxable gain</th>
                       <th className="px-3 py-2 text-right font-medium">Exempt gain (&gt;1y)</th>
                       <th className="px-3 py-2 text-right font-medium">Est. tax ({ratePct})</th>
                     </tr>
@@ -105,7 +111,7 @@ export default async function TaxPage() {
           <section>
             <h2 className="mb-2 text-lg font-semibold">Holdings not yet tax-free</h2>
             {notFree.length === 0 ? (
-              <p className="text-sm text-muted">All current holdings are past the 1-year mark. 🎉</p>
+              <p className="text-sm text-muted">No open securities lots in this group.</p>
             ) : (
               <div className="overflow-x-auto rounded-lg border border-border bg-surface">
                 <table className="w-full text-sm">
@@ -136,7 +142,54 @@ export default async function TaxPage() {
                           <Pnl value={l.unrealizedEur} currency="EUR" />
                         </td>
                         <td className="px-3 py-2 text-right tabular">
-                          {l.estTaxIfSoldEur ? formatMoney(l.estTaxIfSoldEur, "EUR") : "—"}
+                          {formatMoney(l.estTaxIfSoldEur, "EUR")}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* Holdings already past the time test */}
+          <section>
+            <h2 className="mb-2 text-lg font-semibold">Tax-free holdings</h2>
+            {free.length === 0 ? (
+              <p className="text-sm text-muted">
+                Nothing has passed the 1-year mark yet.
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted">
+                      <th className="px-3 py-2 font-medium">Symbol</th>
+                      <th className="px-3 py-2 text-right font-medium">Qty</th>
+                      <th className="px-3 py-2 font-medium">Bought</th>
+                      <th className="px-3 py-2 font-medium">Free since</th>
+                      <th className="px-3 py-2 text-right font-medium">Held (days)</th>
+                      <th className="px-3 py-2 text-right font-medium">Unrealized</th>
+                      <th className="px-3 py-2 text-right font-medium">Tax saved</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {free.map((l, i) => (
+                      <tr key={`${l.symbol}-${i}`} className="border-b border-border/60 last:border-0">
+                        <td className="px-3 py-2">
+                          <Link href={`/positions/${encodeURIComponent(l.symbol)}`} className="font-medium hover:underline">
+                            {l.symbol}
+                          </Link>
+                        </td>
+                        <td className="px-3 py-2 text-right tabular">{formatQty(l.quantity)}</td>
+                        <td className="px-3 py-2 tabular">{l.buyDate.slice(0, 10)}</td>
+                        <td className="px-3 py-2 tabular">{l.taxFreeDate}</td>
+                        <td className="px-3 py-2 text-right tabular">{l.heldDays}</td>
+                        <td className="px-3 py-2 text-right">
+                          <Pnl value={l.unrealizedEur} currency="EUR" />
+                        </td>
+                        <td className="px-3 py-2 text-right tabular text-green-600">
+                          {formatMoney(l.taxSavedEur, "EUR")}
                         </td>
                       </tr>
                     ))}

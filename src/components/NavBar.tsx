@@ -24,16 +24,19 @@ export function NavBar({ authEnabled }: { authEnabled: boolean }) {
 
   return (
     <header className="sticky top-0 z-10 border-b border-border bg-surface/90 backdrop-blur">
-      <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3">
-        <Link href="/" className="mr-2 flex items-center gap-2 font-semibold">
-          <span className="text-lg">📈</span>
-          <span className="hidden sm:inline">Savings Tracker</span>
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-2 lg:flex-nowrap">
+        <Link href="/" className="mr-auto flex items-center gap-2 font-semibold tracking-tight lg:mr-3">
+          <span aria-hidden="true" className="flex h-8 w-8 items-end justify-center gap-0.5 rounded-lg bg-primary pb-2 text-primary-foreground">
+            <i className="h-2 w-1 rounded-sm bg-current" /><i className="h-3 w-1 rounded-sm bg-current" /><i className="h-4 w-1 rounded-sm bg-current" />
+          </span>
+          Savings Tracker
         </Link>
-        <nav className="flex flex-1 items-center gap-1 overflow-x-auto">
+        <nav aria-label="Main navigation" className="order-last flex w-full items-center gap-1 overflow-x-auto lg:order-none lg:w-auto lg:flex-1">
           {LINKS.map((l) => (
             <Link
               key={l.href}
               href={l.href}
+              aria-current={isActive(l.href) ? "page" : undefined}
               className={`whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
                 isActive(l.href)
                   ? "bg-primary text-primary-foreground"

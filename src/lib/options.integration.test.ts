@@ -48,7 +48,36 @@ describe("options end-to-end (import → portfolio → tax)", () => {
   it("counts option realized P/L as taxable (no 1-year exemption)", async () => {
     await upsertFxRate("EUR", "USD", 1.1, "2024-01-01"); // so USD gains convert to EUR
     const tax = await getTaxReport(U);
+    expect(tax.hasData).toBe(true);
     const y2024 = tax.years.find((y) => y.year === "2024");
     expect(y2024?.taxableGainEur ?? 0).toBeGreaterThan(250); // ~298 USD → ~271 EUR
+  });
+
+  it("keeps a realized options year visible when its FX rate is missing", async () => {
+    const user = "missing-option-fx";
+    await importIbkrCsv(user, OPT_CSV.replaceAll("USD", "CAD"), "cad-options.csv");
+    const tax = await getTaxReport(user);
+    expect(tax.hasData).toBe(true);
+    expect(tax.fxComplete).toBe(false);
+    expect(tax.years).toContainEqual(expect.objectContaining({
+      year: "2024", taxableGainEur: null, estTaxEur: null, exemptGainEur: 0,
+    }));
+  });
+
+  it("withholds only the affected subtotals for mixed currencies and missing quotes", async () => {
+    const user = "mixed-currency";
+    const csv = `Symbol,Buy/Sell,Quantity,TradePrice,IBCommission,CurrencyPrimary,DateTime,AssetClass,Description,ListingExchange,TradeID
+ONE,BUY,2,50,0,CAD,20200101;100000,STK,One,TSX,1
+ONE,SELL,-1,60,0,CAD,20240201;100000,STK,One,TSX,2
+TWO,BUY,10,50,0,EUR,20240101;100000,STK,Two,XETRA,3
+TWO,SELL,-10,150,0,EUR,20240201;100000,STK,Two,XETRA,4`;
+    await importIbkrCsv(user, csv, "mixed.csv");
+    const tax = await getTaxReport(user);
+    expect(tax.years).toContainEqual(expect.objectContaining({
+      year: "2024", taxableGainEur: 1000, estTaxEur: 95, exemptGainEur: null,
+    }));
+    expect(tax.openLots).toContainEqual(expect.objectContaining({
+      symbol: "ONE", unrealizedEur: null, taxSavedEur: null, estTaxIfSoldEur: 0,
+    }));
   });
 });

@@ -109,17 +109,19 @@ export interface OpenLotTax {
   quantity: number;
   taxFreeDate: string;
   isFree: boolean;
-  daysLeft: number;
+  heldDays: number;
+  daysLeft: number; // 0 once the lot is free
   unrealized: number | null;
   unrealizedEur: number | null;
-  estTaxIfSoldEur: number | null;
+  estTaxIfSoldEur: number | null; // 0 for free lots — nothing to pay
+  taxSavedEur: number | null; // what the exemption spares you, free lots only
 }
 
 export interface YearTax {
   year: string;
-  taxableGainEur: number;
-  exemptGainEur: number;
-  estTaxEur: number;
+  taxableGainEur: number | null;
+  exemptGainEur: number | null;
+  estTaxEur: number | null;
   saleCount: number;
 }
 
@@ -132,6 +134,11 @@ export interface TaxReport {
   allowanceEur: number;
   fxComplete: boolean;
   hasData: boolean;
+}
+
+/** An incomplete EUR subtotal stays unknown even when later values are known. */
+export function addKnownAmounts(total: number | null, amount: number | null): number | null {
+  return total === null || amount === null ? null : total + amount;
 }
 
 export async function getTaxReport(userId: string): Promise<TaxReport> {
@@ -159,7 +166,20 @@ export async function getTaxReport(userId: string): Promise<TaxReport> {
 
   const allSales: TaxSale[] = [];
   const openLots: OpenLotTax[] = [];
-  const optionTaxableByYear = new Map<string, number>();
+  const yearMap = new Map<string, YearTax>();
+  function recordGain(year: string, amount: number | null, exempt: boolean) {
+    const row = yearMap.get(year) ?? {
+      year, taxableGainEur: 0, exemptGainEur: 0, estTaxEur: null, saleCount: 0,
+    };
+    if (exempt) {
+      row.exemptGainEur = addKnownAmounts(row.exemptGainEur, amount);
+    } else {
+      row.taxableGainEur = addKnownAmounts(row.taxableGainEur, amount);
+      row.saleCount++;
+    }
+    if (amount === null) fxComplete = false;
+    yearMap.set(year, row);
+  }
   let fxComplete = true;
   const now = new Date();
 
@@ -174,11 +194,7 @@ export async function getTaxReport(userId: string): Promise<TaxReport> {
       });
       for (const [year, val] of Object.entries(op.realizedByYear)) {
         const eur = convert(val, currency, "EUR", fx);
-        if (eur == null) {
-          fxComplete = false;
-          continue;
-        }
-        optionTaxableByYear.set(year, (optionTaxableByYear.get(year) ?? 0) + eur);
+        recordGain(year, eur, false);
       }
       continue;
     }
@@ -188,7 +204,7 @@ export async function getTaxReport(userId: string): Promise<TaxReport> {
 
     for (const s of sales) {
       s.gainEur = convert(s.gain, currency, "EUR", fx);
-      if (s.gainEur == null) fxComplete = false;
+      recordGain(s.sellDate.slice(0, 4), s.gainEur, s.exempt);
       allSales.push(s);
     }
 
@@ -198,8 +214,9 @@ export async function getTaxReport(userId: string): Promise<TaxReport> {
       const isFree = now > taxFree;
       const unrealized = lastPrice != null ? lot.qty * (lastPrice - lot.costPerShare) : null;
       const unrealizedEur = convert(unrealized, currency, "EUR", fx);
-      const estTaxIfSoldEur =
-        !isFree && unrealizedEur != null && unrealizedEur > 0 ? unrealizedEur * TAX_RATE : 0;
+      // A gain only ever costs tax while the lot is short-term; past the time
+      // test the same gain is what the exemption saves you.
+      const taxOnGain = unrealizedEur === null ? null : Math.max(0, unrealizedEur) * TAX_RATE;
       openLots.push({
         symbol,
         currency,
@@ -207,54 +224,38 @@ export async function getTaxReport(userId: string): Promise<TaxReport> {
         quantity: lot.qty,
         taxFreeDate: format(taxFree, "yyyy-MM-dd"),
         isFree,
+        heldDays: Math.max(0, diffDays(lot.date, now.toISOString())),
         daysLeft: Math.max(0, differenceInCalendarDays(taxFree, now)),
         unrealized,
         unrealizedEur,
-        estTaxIfSoldEur,
+        estTaxIfSoldEur: isFree ? 0 : taxOnGain,
+        taxSavedEur: isFree ? taxOnGain : 0,
       });
     }
   }
 
   // Aggregate realized sales by tax year (netting taxable gains/losses).
-  const yearMap = new Map<string, { taxable: number; exempt: number; count: number }>();
-  for (const s of allSales) {
-    const year = s.sellDate.slice(0, 4);
-    const e = yearMap.get(year) ?? { taxable: 0, exempt: 0, count: 0 };
-    if (s.exempt) e.exempt += s.gainEur ?? 0;
-    else {
-      e.taxable += s.gainEur ?? 0;
-      e.count++;
+  const years = [...yearMap.values()].sort((a, b) => b.year.localeCompare(a.year));
+  for (const row of years) {
+    if (row.taxableGainEur !== null) {
+      row.estTaxEur = Math.max(0, row.taxableGainEur - ANNUAL_ALLOWANCE_EUR) * TAX_RATE;
     }
-    yearMap.set(year, e);
   }
-
-  // Options realized P/L is always taxable.
-  for (const [year, taxable] of optionTaxableByYear) {
-    const e = yearMap.get(year) ?? { taxable: 0, exempt: 0, count: 0 };
-    e.taxable += taxable;
-    e.count++;
-    yearMap.set(year, e);
-  }
-  const years: YearTax[] = [...yearMap.entries()]
-    .map(([year, v]) => {
-      const base = Math.max(0, v.taxable - ANNUAL_ALLOWANCE_EUR);
-      return {
-        year,
-        taxableGainEur: v.taxable,
-        exemptGainEur: v.exempt,
-        estTaxEur: base * TAX_RATE,
-        saleCount: v.count,
-      };
-    })
-    .sort((a, b) => b.year.localeCompare(a.year));
 
   const taxableSales = allSales
     .filter((s) => !s.exempt)
     .sort((a, b) => b.sellDate.localeCompare(a.sellDate));
 
-  openLots.sort(
-    (a, b) => Number(a.isFree) - Number(b.isFree) || a.daysLeft - b.daysLeft
-  );
+  // Still-taxable lots first, soonest to free up at the top; then the free ones,
+  // biggest tax-free gain first.
+  openLots.sort((a, b) => {
+    if (a.isFree !== b.isFree) return Number(a.isFree) - Number(b.isFree);
+    if (!a.isFree) return a.daysLeft - b.daysLeft;
+    const av = a.unrealizedEur;
+    const bv = b.unrealizedEur;
+    if (av == null || bv == null) return Number(av == null) - Number(bv == null);
+    return bv - av;
+  });
 
   return {
     years,
@@ -264,6 +265,6 @@ export async function getTaxReport(userId: string): Promise<TaxReport> {
     rate: TAX_RATE,
     allowanceEur: ANNUAL_ALLOWANCE_EUR,
     fxComplete,
-    hasData: allSales.length > 0 || openLots.length > 0,
+    hasData: years.length > 0 || openLots.length > 0,
   };
 }

@@ -1,4 +1,5 @@
 import { adjustTradesForSplits, computePosition, valuePosition } from "./costBasis";
+import { computeCapitalFlow, type CurrencyCapital } from "./capital";
 import { computeOptionPosition } from "./options";
 import { buildFxMap, convert, toEur, type FxMap } from "./money";
 import { getAllTrades, getFxRates, getSecurities, getSplits, type Security } from "./repo";
@@ -64,6 +65,10 @@ export interface PortfolioSummary {
   groups: CurrencyGroup[];
   totalsEur: Totals;
   totalsUsd: Totals;
+  /** Your own money in the market (buys minus sells), per currency. */
+  ownCapital: CurrencyCapital[];
+  /** Same, converted to EUR; null if a currency lacked an FX rate. */
+  ownCapitalEur: number | null;
   dayChangeEur: number | null;
   dayChangePct: number | null;
   lastPriceUpdate: string | null;
@@ -306,6 +311,21 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
   const totalsEur = totalsFor("EUR");
   const totalsUsd = totalsFor("USD");
 
+  // Your own money at work: cash out minus cash in, before any recycling.
+  const ownCapital = computeCapitalFlow(trades, (sym) => {
+    const s = secBySymbol.get(sym);
+    return s?.isOption ? s.multiplier || 100 : 1;
+  });
+  let ownCapitalEur: number | null = 0;
+  for (const c of ownCapital) {
+    const v = convert(c.net, c.currency, "EUR", fx);
+    if (v == null) {
+      ownCapitalEur = null;
+      break;
+    }
+    ownCapitalEur += v;
+  }
+
   // Portfolio-wide day change (EUR), vs each holding's previous close.
   let dcSum = 0,
     ydaySum = 0,
@@ -332,6 +352,8 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
     groups,
     totalsEur,
     totalsUsd,
+    ownCapital,
+    ownCapitalEur,
     dayChangeEur,
     dayChangePct,
     lastPriceUpdate,

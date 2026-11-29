@@ -68,6 +68,8 @@ const summary: PortfolioSummary = {
   totalsUsd: { invested: 0, marketValue: 5500, unrealized: 165, realized: 187, complete: true },
   dayChangeEur: 50,
   dayChangePct: 0.01,
+  ownCapital: [],
+  ownCapitalEur: 0,
   lastPriceUpdate: null,
   missingPrices: [],
   hasData: true,

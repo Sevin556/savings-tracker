@@ -38,8 +38,12 @@ Verification gate before committing/deploying:
 ## Architecture (where things live)
 
 - **`src/lib/`** — all logic. Pure, unit-tested engines + data access:
-  - `costBasis.ts` — core engine (currentAvg, **originalAvg frozen at first
-    sell**, realized avg + FIFO-per-year, open lots). Pure. `costBasis.test.ts`.
+  - `costBasis.ts` — core engine (currentAvg, **originalAvg on a high-water-mark
+    share count** — sells never move it; only a buy past your largest-ever
+    position counts as new money — realized avg + FIFO-per-year, open lots).
+    Pure. `costBasis.test.ts`.
+  - `capital.ts` — `computeCapitalFlow`: own money deployed per currency (buys −
+    sells, so reinvested proceeds aren't counted twice). Pure. `capital.test.ts`.
   - `options.ts` — bidirectional long/short option cost basis (×multiplier,
     auto-expiry). `options.test.ts`, `options.integration.test.ts`.
   - `ibkr.ts` — IBKR CSV parser (Flex + Activity, stocks + options). `ibkr.test.ts`.
@@ -49,8 +53,11 @@ Verification gate before committing/deploying:
     needs a session cookie/crumb that a hand-rolled fetch handled unreliably;
     this library manages that internally), Frankfurter FX;
     `refreshPrices(userId)` + `refreshAllUsers()` (cron).
-  - `portfolio.ts` — `getPortfolioSummary(userId)`: groups, EUR/USD totals.
-  - `tax.ts` — `getTaxReport(userId)`: Slovak 1-year exemption; options taxable.
+  - `portfolio.ts` — `getPortfolioSummary(userId)`: groups, EUR/USD totals,
+    `ownCapital`/`ownCapitalEur` (from `capital.ts`).
+  - `tax.ts` — `getTaxReport(userId)`: Slovak 1-year exemption per FIFO lot
+    (`isFree` splits the two lists on `/tax`; `estTaxIfSoldEur` vs `taxSavedEur`
+    are the same gain either side of the time test); options always taxable.
   - `analytics.ts` — allocation / performers / realized-by-year (pure).
   - `db.ts` — libSQL client, `SCHEMA`, idempotent `COLUMN_MIGRATIONS`, multi-user
     migration. `repo.ts` — every read/write (see conventions), incl.

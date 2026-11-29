@@ -11,10 +11,17 @@ grouped by native currency, and a combined EUR total.
 - **IBKR CSV import** — upload a downloaded Flex Query or Activity Statement CSV.
   No broker credentials; the app only reads the file. Re-imports are de-duplicated.
 - **Cost basis, two ways**
-  - *Original average price* — the weighted-average cost frozen at your first
-    sell and preserved through later sell → rebuy cycles (the default view).
+  - *Original average price* — the weighted-average cost you paid, preserved
+    through sell → rebuy cycles and moved only by genuinely new money (the
+    default view).
   - *FIFO lots* — per-lot tracking with realized P/L bucketed by tax year.
 - **Realized & unrealized P/L** per position and overall.
+- **Your own money** — capital you actually put in (all buys minus all sells),
+  so proceeds you recycled into the next position aren't counted twice, plus the
+  total return measured against it.
+- **Slovak tax view** — per-lot 1-year time test: what's still taxable and when
+  each lot frees up, what's already exempt and how much tax that saves you, plus
+  estimated tax by year. An estimate, not advice.
 - **Daily/on-demand prices** from keyless sources (Stooq → Yahoo fallback) and
   **EUR FX** from the ECB (Frankfurter). One "Refresh prices" button.
 - **Multi-currency** — positions grouped & subtotaled per native currency, plus a
@@ -145,16 +152,14 @@ isolated portfolio.
     no public IP or port-forwarding needed).
   - A cheap VPS (e.g. Hetzner CX22 ~€4/mo, or a **Websupport VPS**). NOTE:
     Websupport **shared/web** hosting will NOT work — no Node/Docker/Keycloak.
-- A hostname that resolves to the server. Free: **DuckDNS** (`<sub>.duckdns.org`)
-  — its wildcard means `app.<sub>.duckdns.org` and `auth.<sub>.duckdns.org` both
-  resolve to your IP — or a Cloudflare Tunnel hostname.
+- One hostname that resolves to the server, for example `<sub>.duckdns.org`.
 - Ports **80** and **443** reachable (for Caddy's Let's Encrypt certs). With a
   Cloudflare Tunnel you don't expose ports at all.
 
 ### Steps
 
-1. **DNS:** point `APP_HOST` and `AUTH_HOST` at the server (DuckDNS: one update
-   covers all sub-subdomains).
+1. **DNS:** point `APP_HOST` at the server. Caddy serves Keycloak under
+   `/auth/` and sends the application's `/api/auth/` callbacks to Next.js.
 2. **Configure:** `cp .env.deploy.example .env` and fill it in. Generate secrets:
    ```bash
    openssl rand -base64 32   # AUTH_SECRET
@@ -171,7 +176,7 @@ isolated portfolio.
 4. **Launch:** `docker compose up -d --build`. Caddy fetches HTTPS certs, Keycloak
    imports the `savings` realm + `savings-app` client, and the app creates its DB
    schema on first request.
-5. **Create users:** open `https://$AUTH_HOST/`, sign in to the admin console with
+5. **Create users:** open `https://$APP_HOST/auth/admin/`, sign in to the admin console with
    `KEYCLOAK_ADMIN` / `KEYCLOAK_ADMIN_PASSWORD`, switch to the **savings** realm,
    and add a user (set a password under Credentials). Repeat per person — each
    gets their own portfolio.
@@ -205,9 +210,11 @@ read:
 
 - **Average cost** rises on buys; a sell realizes P/L against the average without
   changing it; a full close resets the pool.
-- **Original average** is captured the moment you first sell and then never moves
-  — so after you sell out and buy back, the position still shows what you
-  originally paid, with the profit you took banked separately.
+- **Original average** applies to a protected share count — the largest position
+  you've ever built. Sells never move it, so trimming and buying the same amount
+  back keeps the price you originally paid. Only a buy that takes you *above*
+  that size counts as new money, and just the excess shares blend in at what you
+  actually paid for them.
 - **FIFO** consumes oldest lots first for the tax view (realized P/L per year).
 
 See `src/lib/costBasis.ts` and its tests in `src/lib/costBasis.test.ts`.
