@@ -13,7 +13,7 @@ process.env.DATABASE_URL = `file:${DB}`;
 const { importIbkrCsv } = await import("./import");
 const { getPortfolioSummary } = await import("./portfolio");
 const { getTaxReport } = await import("./tax");
-const { upsertFxRate } = await import("./repo");
+const { upsertFxRate, getSecurities, updateSecurityQuote } = await import("./repo");
 
 const U = "opt-test-user";
 
@@ -51,6 +51,19 @@ describe("options end-to-end (import → portfolio → tax)", () => {
     expect(tax.hasData).toBe(true);
     const y2024 = tax.years.find((y) => y.year === "2024");
     expect(y2024?.taxableGainEur ?? 0).toBeGreaterThan(250); // ~298 USD → ~271 EUR
+  });
+
+  it("flags an unpriced short and includes its signed change once priced", async () => {
+    const user = "short-quote";
+    await importIbkrCsv(user, OPT_CSV.replaceAll("USD", "EUR"), "options.csv");
+    const short = (await getSecurities(user)).find(s => s.symbol.startsWith("TSLA"))!;
+    expect((await getPortfolioSummary(user)).missingPrices).toEqual([short.symbol]);
+    await updateSecurityQuote(user, short.id, {
+      price: 2, prevClose: 4, name: null, atIso: "2026-01-02T12:00:00Z",
+    });
+    const summary = await getPortfolioSummary(user);
+    expect(summary.dayChangeEur).toBe(200);
+    expect(summary.groups[0].positions.find(p => p.symbol === short.symbol)?.dayChangePct).toBe(0.5);
   });
 
   it("keeps a realized options year visible when its FX rate is missing", async () => {

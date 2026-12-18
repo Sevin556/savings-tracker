@@ -158,7 +158,7 @@ function buildOptionPositionView(
       : null;
   const dayChangePct =
     premiumPrev != null && premiumPrev !== 0 && premiumLast != null
-      ? (premiumLast - premiumPrev) / premiumPrev
+      ? Math.sign(qty) * (premiumLast - premiumPrev) / premiumPrev
       : null;
   const dayChange =
     premiumPrev != null && premiumLast != null && qty !== 0
@@ -331,7 +331,11 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
     ydaySum = 0,
     anyDay = false;
   for (const v of views) {
-    if (v.currentQty <= 0 || v.dayChangeEur == null || v.marketValueEur == null) continue;
+    if (Math.abs(v.currentQty) <= 1e-9) continue;
+    if (v.dayChangeEur == null || v.marketValueEur == null) {
+      anyDay = false;
+      break;
+    }
     dcSum += v.dayChangeEur;
     ydaySum += v.marketValueEur - v.dayChangeEur;
     anyDay = true;
@@ -345,7 +349,7 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
   }, null);
 
   const missingPrices = views
-    .filter((v) => v.currentQty > 0 && v.lastPrice == null)
+    .filter((v) => Math.abs(v.currentQty) > 1e-9 && v.lastPrice == null)
     .map((v) => v.symbol);
 
   return {

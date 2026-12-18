@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 interface Summary {
+  warnings: string[];
   format: string;
   total: number;
   added: number;
@@ -66,6 +67,17 @@ export function ImportForm() {
           Imported from <strong>{summary.format}</strong> file: {summary.added} added,{" "}
           {summary.duplicates} duplicate(s) skipped, {summary.skipped} non-trade row(s)
           ignored.
+          {summary.warnings.length > 0 && (
+            <div className="mt-3 rounded-md bg-amber-50 p-3 text-amber-950">
+              <strong>Import notices</strong>
+              <ul className="list-disc pl-5">
+                {summary.warnings.map(message => <li key={message}>{message}</li>)}
+              </ul>
+              {summary.warnings.some(message => /\bsplit\b/i.test(message)) && (
+                <p>Check the split history on the position page. If the split is missing, confirm its effective date with your broker before adding it.</p>
+              )}
+            </div>
+          )}
         </div>
       )}
     </form>

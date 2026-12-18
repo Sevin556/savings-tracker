@@ -193,12 +193,34 @@ function parseFlex(rows: string[][]): ParseResult {
 
 function parseActivity(rows: string[][]): ParseResult {
   const warnings: string[] = [];
+  const splitNotices = new Set<string>();
+  let actionHeader: ReturnType<typeof makeGetter> | undefined;
   const trades: ParsedTrade[] = [];
   let skipped = 0;
   let headerIdx: Map<string, number> | null = null;
   let get: ReturnType<typeof makeGetter> | null = null;
 
   for (const row of rows) {
+    if (row[0] === "Corporate Actions") {
+      if (row[1] === "Header") {
+        actionHeader = makeGetter(new Map(row.map((name, i) => [norm(name), i])));
+      } else if (row[1] === "Data" && actionHeader) {
+        const description = actionHeader(row, ["Description"]) ?? "";
+        if (/\bsplit\b/i.test(description)) {
+          const date = actionHeader(row, ["Report Date"]) || "date unknown";
+          const match = description.match(/^\s*([^ (]+).*?\bsplit\s+(\d+(?:\.\d+)?)\s+for\s+(\d+(?:\.\d+)?)/i);
+          if (match) {
+            const [, ticker, after, before] = match;
+            const symbol = ticker.replace(/\.OLD$/i, "");
+            const kind = Number(after) < Number(before) ? "reverse split" : "stock split";
+            splitNotices.add(`${symbol}: ${after}-for-${before} ${kind} (reported ${date}).`);
+          } else {
+            splitNotices.add(`Review split reported ${date}: ${description}`);
+          }
+        }
+      }
+      continue;
+    }
     if (row[0] !== "Trades") continue;
     const kind = row[1];
     const body = row.slice(2);
@@ -234,6 +256,7 @@ function parseActivity(rows: string[][]): ParseResult {
     seen.add(t.execId);
     return true;
   });
+  warnings.push(...splitNotices);
   return { trades: deduped, skipped, format: "activity", warnings };
 }
 
@@ -250,7 +273,7 @@ export function parseIbkrCsv(text: string): ParseResult {
 
   // Activity statements are multi-section: a "Trades" section with Header/Data.
   const looksActivity = rows.some(
-    (r) => r[0] === "Trades" && (r[1] === "Header" || r[1] === "Data")
+    (r) => ["Trades", "Corporate Actions"].includes(r[0]) && (r[1] === "Header" || r[1] === "Data")
   );
   return looksActivity ? parseActivity(rows) : parseFlex(rows);
 }

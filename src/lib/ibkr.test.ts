@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { parseIbkrCsv } from "./ibkr";
 
+it("reports split ratios once across corporate-action legs without creating trades", () => {
+  const parsed = parseIbkrCsv(`Corporate Actions,Header,Report Date,Description,Quantity
+Corporate Actions,Data,2026-08-14,TEST(ABC) Split 1 for 30,1
+Corporate Actions,Data,2026-08-14,TEST.OLD(ABC) Split 1 for 30,-30
+Corporate Actions,Data,2026-10-10,TEST(DEF) Split 3 for 2,12`);
+  expect(parsed.trades).toEqual([]);
+  expect(parsed.warnings).toEqual([
+    "TEST: 1-for-30 reverse split (reported 2026-08-14).",
+    "TEST: 3-for-2 stock split (reported 2026-10-10).",
+  ]);
+});
+
 const FLEX = `Symbol,Buy/Sell,Quantity,TradePrice,IBCommission,CurrencyPrimary,DateTime,AssetClass,Description,ListingExchange,TradeID
 AAPL,BUY,10,150,-1,USD,20240115;100000,STK,APPLE INC,NASDAQ,1001
 AAPL,SELL,-4,180,-1,USD,20240520;101500,STK,APPLE INC,NASDAQ,1002

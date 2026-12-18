@@ -119,7 +119,7 @@ export default async function DashboardPage() {
                   hint={`market value ${formatMoney(totalsEur.marketValue, "EUR")} − your capital`}
                 >
                   <Pnl
-                    value={totalsEur.marketValue - summary.ownCapitalEur}
+                    value={missingPrices.length ? null : totalsEur.marketValue - summary.ownCapitalEur}
                     currency="EUR"
                     pct={
                       summary.ownCapitalEur > 0

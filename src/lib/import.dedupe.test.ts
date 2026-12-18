@@ -15,6 +15,17 @@ const { getAllTrades } = await import("./repo");
 
 const U = "dedupe-test-user";
 
+it("flags GSAT trades before split-adjusted trading including on re-import", async () => {
+  const header = "Symbol,Buy/Sell,Quantity,TradePrice,IBCommission,CurrencyPrimary,DateTime,AssetClass";
+  const buy = header + "\nGSAT,BUY,100,1.82,-0.67,USD,20250128;053727,STK";
+  await importIbkrCsv("gsat", buy, null);
+  const repeat = await importIbkrCsv("gsat", buy, null);
+  expect(repeat.added).toBe(0);
+  expect(repeat.warnings.join(" ")).toContain("1-for-15");
+  const later = await importIbkrCsv("gsat-later", buy.replace("20250128", "20250211"), null);
+  expect(later.warnings).toEqual([]);
+});
+
 // Same fill, exported twice: once WITH IBKR's execution id, once from an export
 // that has no exec-id column (so the parser synthesizes one).
 const WITH_EXEC_ID = `Symbol,Buy/Sell,Quantity,TradePrice,IBCommission,CurrencyPrimary,DateTime,AssetClass,TradeID
@@ -29,6 +40,19 @@ AAPL,SELL,1,271.105,-1,USD,20251119;153000,STK,0000d759.691dd42c.01.01
 AAPL,SELL,1,271.105,-1,USD,20251119;153000,STK,0000d759.691dd42a.01.01`;
 
 describe("import dedupe across exports with and without exec ids", () => {
+  it.each([true, false])("counts a split order once (activity first: %s)", async activityFirst => {
+    const user = "split-" + activityFirst;
+    const activity = `Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,Comm/Fee
+Trades,Data,Order,Stocks,USD,LUNR,"2026-06-15, 04:00:00",100,28,-0.35`;
+    const flex = `Symbol,Buy/Sell,Quantity,TradePrice,IBCommission,CurrencyPrimary,DateTime,AssetClass,TradeID
+LUNR,BUY,35,28,-0.40,USD,20260615;040000,STK,a
+LUNR,BUY,65,28,0.05,USD,20260615;040002,STK,b
+LUNR,BUY,10,28,-0.1,USD,20260615;041000,STK,c`;
+    for (const csv of activityFirst ? [activity, flex] : [flex, activity]) {
+      await importIbkrCsv(user, csv, "test.csv");
+    }
+    expect((await getAllTrades(user)).reduce((n,t) => n + t.quantity, 0)).toBe(110);
+  });
   it("does not double-import the same fill when the second export lacks exec ids", async () => {
     const first = await importIbkrCsv(U, WITH_EXEC_ID, "with-ids.csv");
     expect(first.added).toBe(1);
