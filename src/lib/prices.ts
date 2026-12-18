@@ -116,12 +116,13 @@ async function fetchYahoo(symbol: string): Promise<YahooQuote | null> {
 async function fetchQuote(
   priceSymbol: string,
   fallbackSymbol: string,
-  expectedCurrency?: string
+  expectedCurrency?: string,
+  requireCurrency = false
 ): Promise<Quote | null> {
   const symbols = [...new Set([priceSymbol, fallbackSymbol].filter(Boolean))];
   for (const s of symbols) {
     const y = await fetchYahoo(s);
-    if (y && currencyOk(y.currency, expectedCurrency)) {
+    if (y && (!requireCurrency || y.currency) && currencyOk(y.currency, expectedCurrency)) {
       return {
         price: y.price,
         source: "yahoo",
@@ -131,6 +132,7 @@ async function fetchQuote(
       };
     }
   }
+  if (requireCurrency) return null;
   for (const s of symbols) {
     const st = await fetchStooq(s);
     if (st != null) {
@@ -249,7 +251,7 @@ export async function refreshPrices(userId: string): Promise<RefreshResult> {
 
   const quotes = await inBatches(stocks, 6, async (sec) => {
     const priceSymbol = sec.priceSymbol || defaultPriceSymbol(sec);
-    const quote = await fetchQuote(priceSymbol, sec.symbol, sec.currency);
+    const quote = await fetchQuote(priceSymbol, sec.symbol, sec.currency, !!sec.currencyOverride);
     return { sec, priceSymbol, quote };
   });
 
@@ -260,7 +262,7 @@ export async function refreshPrices(userId: string): Promise<RefreshResult> {
         prevClose: quote.prevClose,
         name: quote.name,
         atIso: asOf,
-      });
+      }, sec.currency);
       if (!sec.priceSymbol) await updateSecurityPriceSymbol(userId, sec.id, priceSymbol);
       updated.push({ symbol: sec.symbol, price: quote.price, source: quote.source });
     } else {

@@ -60,7 +60,7 @@ export async function importIbkrCsv(
       parsed.warnings.push("GSAT: 1-for-15 reverse split. Split-adjusted trading began February 11, 2025.");
     }
   }
-  const stored = (await getAllTrades(userId)).filter(t => t.source === "ibkr" && t.ibkrExecId);
+  const stored = (await getAllTrades(userId, "original")).filter(t => t.source === "ibkr" && t.ibkrExecId);
   const existingIds = new Set(stored.map(t => t.ibkrExecId));
   const orders = stored.filter(t => t.ibkrExecId?.startsWith(t.symbol + "|"));
   const executions = stored.filter(t => !t.ibkrExecId?.startsWith(t.symbol + "|"));

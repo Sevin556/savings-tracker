@@ -11,9 +11,30 @@ try {
 process.env.DATABASE_URL = `file:${DB}`;
 
 const { importIbkrCsv } = await import("./import");
-const { getAllTrades } = await import("./repo");
+const { getAllTrades, getTradesForSymbol, getSecurityBySymbol, setCurrencyOverride, updateSecurityQuote } = await import("./repo");
 
 const U = "dedupe-test-user";
+
+it("corrects an ETF currency across imports and restores the broker values on reset", async () => {
+  const user = "currency-test";
+  const csv = `Symbol,Buy/Sell,Quantity,TradePrice,IBCommission,CurrencyPrimary,DateTime,AssetClass,TradeID
+ETF,BUY,2,100,-1,USD,20250101;100000,STK,first`;
+  await importIbkrCsv(user, csv, null);
+  const security = await getSecurityBySymbol(user, "ETF");
+  const id = security!.id;
+  const quote = { price: 110, prevClose: 109, atIso: "2025-01-02", name: null };
+  await updateSecurityQuote(user, id, quote);
+  expect(await setCurrencyOverride("other", id, "EUR")).toBe(false);
+  expect(await setCurrencyOverride(user, id, "EUR")).toBe(true);
+  await updateSecurityQuote(user, id, quote, "USD");
+  expect(await getSecurityBySymbol(user, "ETF")).toMatchObject({ currency: "EUR", lastPrice: null, prevClose: null });
+  expect((await importIbkrCsv(user, csv, null)).added).toBe(0);
+  await importIbkrCsv(user, csv.replace("first", "second").replace("20250101", "20250201"), null);
+  expect((await getAllTrades(user)).map(t => t.currency)).toEqual(["EUR", "EUR"]);
+  expect((await getTradesForSymbol(user, "ETF"))[0]).toMatchObject({ currency: "EUR", price: 100, commission: 1 });
+  await setCurrencyOverride(user, id, null);
+  expect((await getAllTrades(user)).map(t => t.currency)).toEqual(["USD", "USD"]);
+});
 
 it("flags GSAT trades before split-adjusted trading including on re-import", async () => {
   const header = "Symbol,Buy/Sell,Quantity,TradePrice,IBCommission,CurrencyPrimary,DateTime,AssetClass";

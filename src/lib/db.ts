@@ -10,6 +10,7 @@ const SECURITIES_COLS = `
   symbol TEXT NOT NULL,
   name TEXT,
   currency TEXT NOT NULL DEFAULT 'USD',
+  currency_override TEXT,
   asset_class TEXT,
   exchange TEXT,
   price_symbol TEXT,
@@ -121,6 +122,7 @@ CREATE INDEX IF NOT EXISTS idx_calendar_user_date ON calendar_events(user_id, ev
 
 // Idempotent column additions for DBs created before these columns existed.
 const COLUMN_MIGRATIONS = [
+  "ALTER TABLE securities ADD COLUMN currency_override TEXT",
   "ALTER TABLE securities ADD COLUMN prev_close REAL",
   "ALTER TABLE securities ADD COLUMN multiplier REAL",
   "ALTER TABLE securities ADD COLUMN is_option INTEGER NOT NULL DEFAULT 0",

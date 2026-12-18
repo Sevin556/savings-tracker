@@ -6,6 +6,7 @@ import { adjustTradesForSplits, computePosition, valuePosition } from "@/lib/cos
 import { formatMoney, formatQty } from "@/lib/money";
 import { Pnl } from "@/components/display";
 import { SplitForm } from "@/components/SplitForm";
+import { CurrencyEditor } from "@/components/CurrencyEditor";
 import { DeleteButton } from "@/components/DeleteButton";
 import { EditableTradesTable } from "@/components/EditableTradesTable";
 
@@ -93,6 +94,8 @@ export default async function PositionPage({
           <Pnl value={pos.realizedFifo} currency={ccy} />
         </Stat>
       </div>
+
+      {sec && !sec.isOption && <CurrencyEditor id={sec.id} current={sec.currencyOverride ?? null} />}
 
       {/* Corporate actions: stock splits */}
       <section className="space-y-3 rounded-lg border border-border bg-surface p-4">

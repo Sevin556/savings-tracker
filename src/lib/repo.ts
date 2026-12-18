@@ -2,6 +2,7 @@ import { getDb } from "./db";
 import type { Side, Trade } from "./types";
 
 export interface Security {
+  currencyOverride?: string | null;
   id: number;
   symbol: string;
   name: string | null;
@@ -48,7 +49,8 @@ function toSecurity(r: Row): Security {
     id: num(r.id),
     symbol: str(r.symbol),
     name: strOrNull(r.name),
-    currency: str(r.currency),
+    currency: str(r.currency_override ?? r.currency),
+    currencyOverride: strOrNull(r.currency_override),
     assetClass: strOrNull(r.asset_class),
     exchange: strOrNull(r.exchange),
     priceSymbol: strOrNull(r.price_symbol),
@@ -72,7 +74,7 @@ function toTrade(r: Row): StoredTrade {
     side: str(r.side) as Side,
     quantity: num(r.quantity),
     price: num(r.price),
-    currency: str(r.currency),
+    currency: str(r.currency_override ?? r.currency),
     commission: num(r.commission),
     tradeDatetime: str(r.trade_datetime),
     ibkrExecId: strOrNull(r.ibkr_exec_id),
@@ -167,18 +169,30 @@ export async function getSecurityBySymbol(
   return res.rows[0] ? toSecurity(res.rows[0] as Row) : null;
 }
 
+export async function setCurrencyOverride(userId: string, id: number, currency: string | null) {
+  const db = await getDb();
+  const result = await db.execute({
+    sql: `UPDATE securities SET currency_override = ?, last_price = NULL,
+          prev_close = NULL, last_price_at = NULL, updated_at = datetime('now')
+          WHERE id = ? AND user_id = ? AND is_option = 0`,
+    args: [currency, id, userId],
+  });
+  return result.rowsAffected > 0;
+}
+
 export async function updateSecurityQuote(
   userId: string,
   id: number,
-  q: { price: number; prevClose: number | null; name: string | null; atIso: string }
+  q: { price: number; prevClose: number | null; name: string | null; atIso: string },
+  expectedCurrency?: string
 ): Promise<void> {
   const db = await getDb();
   await db.execute({
     sql: `UPDATE securities
           SET last_price = ?, prev_close = ?, last_price_at = ?,
               name = COALESCE(name, ?), updated_at = datetime('now')
-          WHERE id = ? AND user_id = ?`,
-    args: [q.price, q.prevClose, q.atIso, q.name, id, userId],
+          WHERE id = ? AND user_id = ? AND (? IS NULL OR COALESCE(currency_override, currency) = ?)`,
+    args: [q.price, q.prevClose, q.atIso, q.name, id, userId, expectedCurrency ?? null, expectedCurrency ?? null],
   });
 }
 
@@ -274,14 +288,14 @@ export async function tradeExistsByNaturalKey(
   return res.rows.length > 0;
 }
 
-export async function getAllTrades(userId: string): Promise<StoredTrade[]> {
+export async function getAllTrades(userId: string, currencyMode: "effective" | "original" = "effective"): Promise<StoredTrade[]> {
   const db = await getDb();
   const res = await db.execute({
-    sql: `SELECT t.*, s.symbol AS symbol
+    sql: `SELECT t.*, s.symbol, CASE WHEN ? = 'effective' THEN s.currency_override END AS currency_override
           FROM trades t JOIN securities s ON s.id = t.security_id
           WHERE t.user_id = ?
           ORDER BY t.trade_datetime ASC, t.id ASC`,
-    args: [userId],
+    args: [currencyMode, userId],
   });
   return res.rows.map((r) => toTrade(r as Row));
 }
@@ -292,7 +306,7 @@ export async function getTradesForSymbol(
 ): Promise<StoredTrade[]> {
   const db = await getDb();
   const res = await db.execute({
-    sql: `SELECT t.*, s.symbol AS symbol
+    sql: `SELECT t.*, s.symbol, s.currency_override
           FROM trades t JOIN securities s ON s.id = t.security_id
           WHERE t.user_id = ? AND s.symbol = ?
           ORDER BY t.trade_datetime ASC, t.id ASC`,

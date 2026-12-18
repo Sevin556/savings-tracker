@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { updateSecurityPriceSymbol } from "@/lib/repo";
+import { setCurrencyOverride, updateSecurityPriceSymbol } from "@/lib/repo";
 import { getUserId } from "@/lib/session";
 
 export const runtime = "nodejs";
 
-const schema = z.object({ priceSymbol: z.string().max(32).nullable() });
+const schema = z.union([
+  z.object({ priceSymbol: z.string().max(32).nullable() }).strict(),
+  z.object({ currencyOverride: z.enum(["EUR", "USD"]).nullable() }).strict(),
+]);
 
 export async function PATCH(
   req: Request,
@@ -23,6 +26,11 @@ export async function PATCH(
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid" }, { status: 400 });
+  }
+  if ("currencyOverride" in parsed.data) {
+    const saved = await setCurrencyOverride(userId, n, parsed.data.currencyOverride);
+    if (!saved) return NextResponse.json({ error: "Position unavailable" }, { status: 404 });
+    return NextResponse.json({ ok: true });
   }
   const value = parsed.data.priceSymbol?.trim() || null;
   await updateSecurityPriceSymbol(userId, n, value);
